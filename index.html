@@ -159,6 +159,8 @@
   if (checkMode) { setUpUser = true; notDone = false; }
   var helpWait = notDone ? 0 : setUpUser ? 3000 : 1200; // 確かめるページが読み込まれてから、この時間返事がなければ案内を出す
   if (setUpUser) document.getElementById("setup").hidden = true;
+  // 「このままYouTubeを開く」：自分で選んだときだけ進む
+  document.getElementById("goYt").addEventListener("click", function () { location.replace(dest); });
 
   // 進み具合：準備ができるまでは、だんだんゆっくり9割に近づく。できたら100%まで進めて、YouTubeへ
   var bar = document.getElementById("bar");
@@ -180,7 +182,10 @@
     //    2026-11-25：前は3秒で99%まで進めていたが、iPadで「YouTubeの許可」だけまだの人が、99%まで進んでから止まり、設定できたと勘違いした。
     //    スイッチがオンでも、許可がまだのことがある。確かめられるまでは、終わりそうに見せない
     //  ・それ以外（設定できているか分からない人）：序盤から伸び悩ませ、約7割手前で止まりそうに見せる（このあと設定の案内が出ることを匆わせる）
-    var target = ready ? 1 : helpShown ? shown : knownOn ? 0.82 * (1 - Math.exp(-el / 1100)) : 0.68 * (1 - Math.exp(-el / 700)); // 案内を出したら、それ以上は進めない
+    // 2026-12-05：前に設定できている人（setUpUser）は、数字を止めない。久しぶりに開いたときは拡張機能が目を覚ますのが遅く、
+    // 67%で止まりかけると「設定できていないのでは」と不安になる（ユーザーの指示）。20秒かけて95%近くまで、ずっと進み続ける
+    var calm = setUpUser && !checkMode;
+    var target = ready ? 1 : (calm && !helpShown) ? 0.95 * (1 - Math.exp(-el / 3500)) : helpShown ? shown : knownOn ? 0.82 * (1 - Math.exp(-el / 1100)) : 0.68 * (1 - Math.exp(-el / 700)); // 案内を出したら、それ以上は進めない
     shown = ready ? shown + (1 - shown) * Math.min(1, dt / 90) : target;
     if (ready && 1 - shown < 0.004) shown = 1;
     bar.style.strokeDashoffset = (C * (1 - shown)).toFixed(2);
@@ -202,18 +207,20 @@
     // 設定できていると分かっている人（on=1）には、設定の案内は出さない（15秒たっても動かないときだけ、最後の逃げ道として出す）。分からない人は3秒で案内する
     // 2026-11-25：設定できているか分からない人に、早めに「動いていない」と言い切ると、実は設定できている人が混乱する。
     // 3秒では小さなリンク（設定がまだの方はこちら）だけを出し、8秒で初めて案内を出す
-    if (setUpUser && !checkMode && !knownOn && !ready && !helpShown && el > 3000 && !DEMO) document.getElementById("softSetup").hidden = false;
-    if (setUpUser && !checkMode && !ready && !helpShown && el > (knownOn ? 15000 : 8000) && !DEMO) {
-      document.getElementById("softSetup").hidden = true;
+    if (calm && !ready && !helpShown && el > 3000 && !DEMO) document.getElementById("softSetup").hidden = false;
+    // 2026-12-05：前に設定できている人には「動いていないかもしれません」とは言わない（設定はできていて、目を覚ますのが遅いだけのことが多い）。
+    // 6秒で「久しぶりに開いたときは、少し時間がかかります」と添え、20秒たっても動かないときだけ「準備に時間がかかっています」と、
+    // 「このままYouTubeを開く」を出す（設定がまだの方への小さなリンクは出したまま）。そのあとも待ち続け、動けばそのままYouTubeへ
+    if (calm && !ready && !helpShown && el > 6000 && !DEMO) {
+      document.getElementById("wait").textContent = ja ? "久しぶりに開いたときは、少し時間がかかります" : "It can take a little longer after a while";
+    }
+    if (calm && !ready && !helpShown && el > 20000 && !DEMO) {
       helpShown = true;
-      ring.classList.add("stop");
       ring.hidden = true;
-      // オンだと分かっている人：準備が遅れているだけなので、やわらかい文。分からない人：動いていない見込みが高いので、設定へ案内する文
-      document.getElementById("title").textContent = knownOn
-        ? (ja ? "準備に時間がかかっています" : "This is taking a while")
-        : (ja ? "拡張機能が動いていないかもしれません" : "The extension may not be running");
-      document.getElementById("wait").hidden = true;
-      document.getElementById("setup").hidden = false;
+      document.getElementById("title").textContent = ja ? "準備に時間がかかっています" : "This is taking a while";
+      document.getElementById("wait").textContent = ja ? "このまま待つと、準備ができしだいYouTubeが開きます" : "YouTube will open as soon as it's ready";
+      document.getElementById("goYt").hidden = false;
+      document.getElementById("softSetup").hidden = false;
     }
     // 設定できている人には、3秒たったら「もう少し」とだけ出す（ボタンは出さない）
     if (setUpUser && !ready && !helpShown && el > 1500 && !slowShown) {
